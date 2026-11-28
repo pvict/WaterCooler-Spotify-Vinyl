@@ -96,21 +96,14 @@ function calibrate(color) {
     return t * t * (3 - 2 * t);
   };
   let warmWeight = 0;
-  let orangeWeight = 0;
   if (range > 0 && r > g && g > b) {
     const hue = (g - b) / range / 6;
     const saturation = range / maximum;
     warmWeight = smooth((hue - 0.015) / 0.025) *
       smooth((0.16 - hue) / 0.045) * smooth((saturation - 0.12) / 0.23);
-    orangeWeight = smooth((hue - 0.04) / 0.025) *
-      smooth((0.13 - hue) / 0.025) * smooth((saturation - 0.55) / 0.15);
   }
   const adjusted = color.map((value, i) =>
     value * rgbGains[i] * (1 + (warmGains[i] - 1) * warmWeight));
-  // Os ganhos físicos podem puxar o laranja para vermelho. Reponha o verde
-  // só na faixa de laranjas saturados e antes de limitar o brilho.
-  const greenOrange = adjusted[2] + 0.48 * (adjusted[0] - adjusted[2]);
-  adjusted[1] += Math.max(0, greenOrange - adjusted[1]) * orangeWeight;
   // Se um canal ultrapassar 255, reduz todos na mesma proporção para
   // conservar o branco aprovado, inclusive nas capas mais claras.
   const scale = Math.min(1, 255 / Math.max(1, ...adjusted));

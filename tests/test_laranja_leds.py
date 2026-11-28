@@ -12,7 +12,8 @@ class LaranjaLedsTests(unittest.TestCase):
                 matiz, saturacao, _ = colorsys.rgb_to_hsv(*(canal / 255 for canal in alvo))
                 self.assertGreaterEqual(matiz * 360, 25)
                 self.assertLessEqual(matiz * 360, 36)
-                self.assertGreaterEqual(saturacao, 0.65)
+                self.assertGreaterEqual(saturacao, 0.93)
+                self.assertLessEqual(max(alvo), 115)
 
     def test_vermelho_rosa_branco_e_azul_mantem_a_calibracao(self):
         for cor, esperado in (((250, 0, 1), (95, 4, 1)),

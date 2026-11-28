@@ -154,11 +154,12 @@ def realcar(cor):
         ))
         if peso_laranja > 0.0:
             peso_laranja = peso_laranja ** 2 * (3 - 2 * peso_laranja)
-            matiz_laranja = max(h_original, 30 / 360)
-            cor_suave = tuple(round(c * 255) for c in
-                              colorsys.hsv_to_rgb(matiz_laranja, s_original * 0.95, v_original * 0.60))
-            return tuple(round(a + (b - a) * peso_laranja)
-                         for a, b in zip(cor_base, cor_suave))
+            matiz_laranja = max(h_original, 27 / 360)
+            saturacao_laranja = max(s_original, 0.96)
+            brilho_laranja = min(v_original * 0.60, 115 / 255)
+            cor_laranja = colorsys.hsv_to_rgb(matiz_laranja, saturacao_laranja, brilho_laranja)
+            return tuple(round(a + (b * 255 - a) * peso_laranja)
+                         for a, b in zip(cor_base, cor_laranja))
         return cor_base
         
     # 2. Se o AZUL for dominante
