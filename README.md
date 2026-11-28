@@ -90,6 +90,7 @@ Enable **Letras** to show synchronized lyrics on the USB display. The full-scree
 | --- | --- |
 | **Brilho / Auto** | Adjust screen brightness, or let it follow the time of day. **0%** and the power button turn off the screen. |
 | **Playback buttons** | Shuffle, previous, play/pause, next and repeat, when Spotify exposes those controls to Windows. |
+| **Inicialização** | Turn on **Iniciar com o Windows** and choose the display mode used at sign-in. The default is **Dinâmico**. |
 | **Fundo → Escolher vídeo** | Pick your background; the app converts it and saves your choice. **Padrão** restores the included video. |
 
 <details>

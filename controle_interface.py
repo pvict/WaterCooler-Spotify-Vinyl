@@ -18,7 +18,7 @@ from letras_sincronizadas import FaixaLetra
 MODOS = ("dinamico", "spotify", "video", "clipe")
 LIMITE_SINCRONIA_CLIPE_MS = 3000
 LIMITE_SINCRONIA_LETRAS_MS = 3000
-PADRAO = {"modo": "dinamico", "brilho": None, "tela_ligada": True,
+PADRAO = {"modo": "dinamico", "modo_inicio": "dinamico", "brilho": None, "tela_ligada": True,
           "adiantar_clipe_ms": 0,
           "letras_ativas": False, "adiantar_letras_ms": 500,
           "video_ocioso": None, "video_ocioso_nome": "", "gaming": False,
@@ -38,6 +38,8 @@ def validar(dados, anterior=None):
         return config
     if dados.get("modo") in MODOS:
         config["modo"] = dados["modo"]
+    if dados.get("modo_inicio") in MODOS:
+        config["modo_inicio"] = dados["modo_inicio"]
     adiantamento = dados.get("adiantar_clipe_ms")
     if type(adiantamento) is int and abs(adiantamento) <= LIMITE_SINCRONIA_CLIPE_MS:
         config["adiantar_clipe_ms"] = adiantamento

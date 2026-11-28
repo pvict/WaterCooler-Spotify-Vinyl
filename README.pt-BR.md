@@ -88,6 +88,7 @@ Ative **Letras** para ver os versos sincronizados na tela USB. A visualização 
 | --- | --- |
 | **Brilho / Auto** | Ajusta o brilho da tela ou o define pelo horário. **0%** e o botão de energia apagam a tela. |
 | **Botões de música** | Aleatório, anterior, play/pause, próxima e repetição, quando o Spotify disponibiliza esses controles ao Windows. |
+| **Inicialização** | Ative **Iniciar com o Windows** e escolha o modo de exibição usado ao entrar na conta. O padrão é **Dinâmico**. |
 | **Fundo → Escolher vídeo** | Escolha seu fundo; o app converte e salva a seleção. **Padrão** restaura o vídeo incluído. |
 
 <details>

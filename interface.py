@@ -26,6 +26,7 @@ from aparencia_windows import preparar_janela, preparar_identidade_processo
 from controles_spotify import ControlesSpotify
 from fundo_usuario import ConversorFundo
 from editor_fundo import EditorFundo
+from inicio_windows import ARG_INICIO_WINDOWS, configurar_inicio_windows, inicio_windows_ativo
 from leds_lotus import pasta_valida
 from painel_lotus import PainelLotus
 from painel_cor_fundo import PainelCorFundo
@@ -599,6 +600,42 @@ class PainelFundo(CanvasSuave):
         self.itemconfigure(self.status, text=texto if len(texto) <= 140 else texto[:137] + "…", fill=cor)
 
 
+class PainelInicializacao(CanvasSuave):
+    def __init__(self, janela):
+        super().__init__(janela, width=452, height=235, bg=CARTAO,
+                         highlightthickness=0, bd=0)
+        self.janela = janela
+        self.definir_fundo(superficie((452, 235), "#f1f1ed", raio=22))
+        self.create_text(24, 24, text="Inicialização", anchor="nw", font=janela.f_modo, fill=TEXTO)
+        self.fechar = Botao(self, "", janela.alternar_painel_inicio, simbolo="fechar",
+                            largura=40, altura=40, fundo=CARTAO, dica="Fechar")
+        self.create_window(395, 11, window=self.fechar, anchor="nw")
+        self.ativar = Botao(self, "Iniciar com o Windows", janela.alternar_inicio_windows,
+                            largura=224, altura=48, fundo=CARTAO, foco_na_face=True)
+        self.create_window(16, 60, window=self.ativar, anchor="nw")
+        self.status = self.create_text(258, 84, anchor="w", font=janela.f_pequena, fill=SECUNDARIO)
+        self.create_text(24, 121, text="Modo ao iniciar", anchor="nw", font=janela.f_sans, fill=TEXTO)
+        self.modos = {}
+        for i, (modo, nome, _, _) in enumerate(MODOS):
+            botao = Botao(self, nome, lambda m=modo: janela.mudar_modo_inicio(m),
+                          largura=103, altura=44, fundo=CARTAO, foco_na_face=True)
+            self.modos[modo] = botao
+            self.create_window(16 + 106 * i, 145, window=botao, anchor="nw")
+        self.aviso = self.create_text(24, 198, anchor="nw", width=404,
+                                       font=janela.f_pequena, fill="#966022")
+
+    def atualizar(self, ativa, aviso=""):
+        cor = self.janela.cor_modo
+        self.fechar.atualizar(cor=cor)
+        self.ativar.atualizar(ativo=ativa is not None, selecionado=bool(ativa), cor=cor)
+        status = "Ativada" if ativa else "Indisponível" if ativa is None else "Desativada"
+        self.itemconfigure(self.status, text=status)
+        self.itemconfigure(self.aviso, text=aviso)
+        modo_inicio = self.janela.config_usuario["modo_inicio"]
+        for modo, botao in self.modos.items():
+            botao.atualizar(selecionado=modo == modo_inicio, cor=cor)
+
+
 class Motor:
     """A janela nunca acessa o hardware; acompanha somente o processo que iniciou."""
     def __init__(self):
@@ -689,7 +726,7 @@ class Motor:
 
 
 class Janela(tk.Tk):
-    def __init__(self):
+    def __init__(self, inicio_windows=False):
         configurar_dpi()
         super().__init__()
         self.relogio_animacao = RelogioAnimacaoWindows()
@@ -702,6 +739,8 @@ class Janela(tk.Tk):
         self.carregar_icone()
         self.protocol("WM_DELETE_WINDOW", self.fechar)
         self.config_usuario = carregar()
+        if inicio_windows:
+            self.config_usuario.update(modo=self.config_usuario["modo_inicio"], gaming=False)
         self._arraste_brilho_ativo = False
         self._brilho_antes_arraste = self.config_usuario["brilho"]
         self._sincronia_aberta = None
@@ -712,6 +751,7 @@ class Janela(tk.Tk):
         self.midia_ocupada = False
         self.conversor_fundo = ConversorFundo()
         self.fundo_painel_aberto, self.fundo_convertendo = False, False
+        self.inicio_painel_aberto = False
         self.lotus_painel = None
         self.cor_fundo_painel = None
         self.editor_fundo = None
@@ -759,6 +799,8 @@ class Janela(tk.Tk):
         self.after_idle(self.preparar_moldura)
         self.after(50, self.eventos)
         self.bind("<Escape>", lambda e: self.fechar_paineis())
+        if inicio_windows:
+            self.after_idle(self.alternar_motor)
 
     def texto(self, x, y, texto, fonte=None, cor=TEXTO, **opcoes):
         return self.canvas.create_text(x, y, text=texto, font=fonte or self.f_sans,
@@ -794,6 +836,10 @@ class Janela(tk.Tk):
         self.status_ponto = c.create_oval(102, 67, 108, 73, fill=SECUNDARIO, outline="")
         self.status_texto = c.create_text(116, 70, text="Pronto", font=self.f_pequena,
                                           fill=SECUNDARIO, anchor="w")
+        self.inicio_botao = Botao(self, "Inicialização", self.alternar_painel_inicio,
+                                  largura=160, altura=48, simbolo="ajustes",
+                                  dica="Configurar a inicialização com o Windows")
+        c.create_window(654, 19, window=self.inicio_botao, anchor="nw")
         self.fundo_botao = Botao(self, "Fundo", self.alternar_painel_fundo,
                                  largura=130, altura=48, simbolo="video", dica="Escolher o vídeo de fundo")
         c.create_window(822, 19, window=self.fundo_botao, anchor="nw")
@@ -887,6 +933,9 @@ class Janela(tk.Tk):
         self.fundo_painel = PainelFundo(self)
         self.fundo_painel_item = c.create_window(504, 77, window=self.fundo_painel,
                                                  anchor="nw", state="hidden")
+        self.inicio_painel = PainelInicializacao(self)
+        self.inicio_painel_item = c.create_window(504, 77, window=self.inicio_painel,
+                                                  anchor="nw", state="hidden")
         self.atualizar_controles()
         self.fundo_painel.atualizar()
 
@@ -933,12 +982,49 @@ class Janela(tk.Tk):
         self.mensagem("Fita RGB conecta ao iniciar a exibição." if ativa and not self.rodando else "")
 
     def alternar_painel_fundo(self):
+        if not self.fundo_painel_aberto and self.inicio_painel_aberto:
+            self.alternar_painel_inicio()
         self.fundo_painel_aberto = not self.fundo_painel_aberto
         self.fundo_painel.atualizar()
         self.canvas.itemconfigure(self.fundo_painel_item,
                                    state="normal" if self.fundo_painel_aberto else "hidden")
         if self.fundo_painel_aberto:
             self.canvas.tag_raise(self.fundo_painel_item)
+
+    def alternar_painel_inicio(self):
+        if not self.inicio_painel_aberto and self.fundo_painel_aberto:
+            self.alternar_painel_fundo()
+        self.inicio_painel_aberto = not self.inicio_painel_aberto
+        self.canvas.itemconfigure(self.inicio_painel_item,
+                                   state="normal" if self.inicio_painel_aberto else "hidden")
+        if self.inicio_painel_aberto:
+            self.atualizar_painel_inicio()
+            self.canvas.tag_raise(self.inicio_painel_item)
+
+    def atualizar_painel_inicio(self, aviso=""):
+        try:
+            ativa = inicio_windows_ativo()
+        except OSError:
+            ativa = None
+            aviso = aviso or "Não foi possível consultar a inicialização do Windows."
+        self.inicio_painel.atualizar(ativa, aviso)
+
+    def alternar_inicio_windows(self):
+        try:
+            configurar_inicio_windows(not inicio_windows_ativo())
+        except OSError:
+            self.atualizar_painel_inicio("Não foi possível alterar a inicialização do Windows.")
+        else:
+            self.atualizar_painel_inicio()
+
+    def mudar_modo_inicio(self, modo):
+        try:
+            salvar(dict(self.config_usuario, modo_inicio=modo))
+        except OSError:
+            self.atualizar_painel_inicio("Não foi possível salvar o modo de inicialização.")
+        else:
+            self.config_usuario["modo_inicio"] = modo
+            self.atualizar_painel_inicio()
 
     def escolher_fundo(self):
         if self.fundo_convertendo or self.conversor_fundo.ocupado:
@@ -1041,6 +1127,8 @@ class Janela(tk.Tk):
             self.lotus_painel.fechar()
         if self.fundo_painel_aberto:
             self.alternar_painel_fundo()
+        if self.inicio_painel_aberto:
+            self.alternar_painel_inicio()
 
     def valor_brilho(self):
         if not self.config_usuario["tela_ligada"]:
@@ -1396,7 +1484,7 @@ class Janela(tk.Tk):
         self.guardar()
 
     def alternar_motor(self):
-        if self.iniciando:
+        if self.encerrando or self.iniciando:
             return
         if self.rodando:
             self.motor.parar()
@@ -1658,7 +1746,7 @@ def main():
         return
     try:
         preparar_identidade_processo()
-        Janela().mainloop()
+        Janela(inicio_windows=ARG_INICIO_WINDOWS in sys.argv[1:]).mainloop()
     finally:
         liberar_execucao(reserva)
 
