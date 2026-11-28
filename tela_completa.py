@@ -171,6 +171,15 @@ def txt(d, x, y, texto, f, cor, ancora="mt"):
 
 def cor_viva_da_capa(img, fallback):
     pequena = img.resize((64, 64), Image.BILINEAR)
+    neutros_escuros = 0
+    for pixel in pequena.get_flattened_data():
+        valor = max(pixel)
+        if valor <= 88 and valor - min(pixel) <= max(6, valor * 0.18):
+            neutros_escuros += 1
+    # Considere a área da capa antes de dar preferência aos detalhes saturados.
+    if neutros_escuros * 2 > pequena.width * pequena.height:
+        return (255, 255, 255, 255)
+
     paleta = getattr(Image, "Palette", Image).ADAPTIVE
     pequena = pequena.convert("P", palette=paleta, colors=8)
     pal = pequena.getpalette()
