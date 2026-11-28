@@ -10,10 +10,13 @@ class LaranjaLedsTests(unittest.TestCase):
             with self.subTest(cor=cor):
                 alvo = realcar(cor)
                 matiz, saturacao, _ = colorsys.rgb_to_hsv(*(canal / 255 for canal in alvo))
-                self.assertGreaterEqual(matiz * 360, 23)
-                self.assertLessEqual(matiz * 360, 26)
+                self.assertGreaterEqual(matiz * 360, 18)
+                self.assertLessEqual(matiz * 360, 21)
                 self.assertGreaterEqual(saturacao, 0.93)
-                self.assertLessEqual(max(alvo), 115)
+                self.assertLessEqual(max(alvo), 120)
+
+    def test_laranja_quente_ganha_um_pouco_de_vermelho(self):
+        self.assertEqual(realcar((232, 90, 24)), (120, 41, 5))
 
     def test_vermelho_rosa_branco_e_azul_mantem_a_calibracao(self):
         for cor, esperado in (((250, 0, 1), (95, 4, 1)),
