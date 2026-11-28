@@ -143,24 +143,20 @@ def realcar(cor):
             fator_brilho = 95.0 / max(r, 1) if r > 40 else 1.0
             cor_base = (min(255, int(r * fator_brilho)), min(255, int(g * fator_brilho)), min(255, int(b * fator_brilho)))
 
-        # Laranjas escuros e saturados (ex.: 152, 68, 27): suaviza a cor usando
-        # o matiz e a intensidade originais, antes dos cortes de verde e azul.
-        # O peso cai gradualmente fora dessa faixa; vermelhos, rosas e tons
-        # claros ou pouco saturados conservam a calibração anterior.
+        # Laranjas saturados mantêm verde suficiente mesmo quando o vermelho
+        # domina a capa. A transição gradual preserva as faixas vizinhas.
         peso_laranja = max(0.0, min(
             (h_original - 0.025) / 0.02,
-            (0.11 - h_original) / 0.02,
+            (0.105 - h_original) / 0.02,
             (s_original - 0.55) / 0.15,
             (v_original - 0.30) / 0.15,
-            (0.85 - v_original) / 0.15,
             1.0,
         ))
         if peso_laranja > 0.0:
             peso_laranja = peso_laranja ** 2 * (3 - 2 * peso_laranja)
-            s_suave = s_original * 0.95  # Preserva mais laranja, com menos mistura de branco.
-            v_suave = min(v_original * 0.60, 95 / 255)
-            cor_suave = tuple(int(c * 255) for c in
-                              colorsys.hsv_to_rgb(h_original, s_suave, v_suave))
+            matiz_laranja = max(h_original, 30 / 360)
+            cor_suave = tuple(round(c * 255) for c in
+                              colorsys.hsv_to_rgb(matiz_laranja, s_original * 0.95, v_original * 0.60))
             return tuple(round(a + (b - a) * peso_laranja)
                          for a, b in zip(cor_base, cor_suave))
         return cor_base
