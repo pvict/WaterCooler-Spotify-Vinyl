@@ -154,7 +154,7 @@ def realcar(cor):
         ))
         if peso_laranja > 0.0:
             peso_laranja = peso_laranja ** 2 * (3 - 2 * peso_laranja)
-            matiz_laranja = max(h_original, 27 / 360)
+            matiz_laranja = max(h_original, 24 / 360)
             saturacao_laranja = max(s_original, 0.96)
             brilho_laranja = min(v_original * 0.60, 115 / 255)
             cor_laranja = colorsys.hsv_to_rgb(matiz_laranja, saturacao_laranja, brilho_laranja)

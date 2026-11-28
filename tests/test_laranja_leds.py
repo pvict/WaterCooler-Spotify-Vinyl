@@ -10,8 +10,8 @@ class LaranjaLedsTests(unittest.TestCase):
             with self.subTest(cor=cor):
                 alvo = realcar(cor)
                 matiz, saturacao, _ = colorsys.rgb_to_hsv(*(canal / 255 for canal in alvo))
-                self.assertGreaterEqual(matiz * 360, 25)
-                self.assertLessEqual(matiz * 360, 36)
+                self.assertGreaterEqual(matiz * 360, 23)
+                self.assertLessEqual(matiz * 360, 26)
                 self.assertGreaterEqual(saturacao, 0.93)
                 self.assertLessEqual(max(alvo), 115)
 
