@@ -67,7 +67,7 @@ def realcar(cor):
     # Identifica rosas pelo matiz antes das regras de vermelho/roxo. Isso inclui
     # tons como (254, 95, 153), sem puxar laranjas/salmões cujo matiz é mais quente.
     h_original, s_original, v_original = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    if r > 120 and 0.92 <= h_original <= 0.985 and s_original >= 0.25 and b > g:
+    if r > 120 and 0.92 <= h_original <= 355.5 / 360 and s_original >= 0.25 and b > g:
         # Preserva um pouco do verde e reforça menos o azul para um rosa mais claro,
         # evitando que o resultado se aproxime demais do roxo/magenta.
         fator_brilho = 255.0 / max(r, 1) if r > 220 else 1.0

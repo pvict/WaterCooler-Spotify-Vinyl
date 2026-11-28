@@ -10,6 +10,13 @@ from transicao_leds import CHAVE_PASSO, PassoRGB, ReferenciaRGB
 
 
 class SincroniaLedsTests(unittest.TestCase):
+    def test_regra_de_rosa_inclui_matiz_de_355_5_graus(self):
+        for cor, esperada in (((249, 89, 102), (255, 75, 109)),
+                              ((249, 89, 101), (255, 75, 108)),
+                              ((249, 89, 100), (95, 4, 1))):
+            with self.subTest(cor=cor):
+                self.assertEqual(leds_openrgb.realcar(cor), esperada)
+
     def test_fita_acompanha_cada_passo_mesmo_com_envios_espacados_na_placa(self):
         self.verificar_passos("musica")
 
