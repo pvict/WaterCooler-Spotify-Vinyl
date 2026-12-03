@@ -67,7 +67,10 @@ class SincroniaLedsTests(unittest.TestCase):
     def test_dinamico_muda_do_video_para_a_musica_junto_dos_fans(self):
         self.verificar_passos("dinamico")
 
-    def verificar_passos(self, modo):
+    def test_b450m_aplica_so_a_cor_final_e_sincroniza_a_fita(self):
+        self.verificar_passos("dinamico", nome_placa="ASRock B450M Steel Legend", passos=1)
+
+    def verificar_passos(self, modo, nome_placa="ASRock teste", passos=4):
         primeira_cor = (10, 20, 30)
         ultima_cor = (210, 220, 230)
         estado = {"midia_pronta": True, "modo_exibicao": "clipe"}
@@ -89,7 +92,7 @@ class SincroniaLedsTests(unittest.TestCase):
         pch = SimpleNamespace(id=1, set_color=lambda cor: None)
         zonas = [SimpleNamespace(name="Addressable Header", leds=[fan]),
                  SimpleNamespace(name="PCH", leds=[pch])]
-        placa = SimpleNamespace(name="ASRock teste", zones=zonas, leds=[fan, pch],
+        placa = SimpleNamespace(name=nome_placa, zones=zonas, leds=[fan, pch],
                                 colors=[None, None], modes=[])
         cli = SimpleNamespace(devices=[placa], disconnect=lambda: None)
         fita = leds_lotus.LotusLantern(controles, estado, lambda _: 100, parar, lambda _: None)
@@ -137,7 +140,7 @@ class SincroniaLedsTests(unittest.TestCase):
         passos_fita = [(cor, fan) for cor, fan in cores_fita if cor != primeira_cor]
         self.assertEqual(passos_fita[-1], (ultima_cor, ultima_cor))
         self.assertEqual(passos_fita, [(cor, cor) for cor in cores_placa[1:]])
-        self.assertEqual(len(passos_fita), 4)
+        self.assertEqual(len(passos_fita), passos)
 
     def test_dinamico_espelha_o_rgb_enviado_ao_header_nos_quatro_modos(self):
         fundo = (255, 30, 25)

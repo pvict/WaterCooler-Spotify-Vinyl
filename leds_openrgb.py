@@ -440,6 +440,9 @@ def _laco(estado, brilho_para, parar, log, registro=None, controles=None):
                 log(f"openrgb: conectou em {time.time() - t0:.1f}s")
                 todos = [d.name for d in cli.devices]
                 devs = [d for d in cli.devices if _quer(d.name)]
+                # Na B450M Steel Legend, evite as gravações intermediárias
+                # para reduzir a carga na controladora durante trocas seguidas.
+                placa_b450m = any(d.name.casefold() == "asrock b450m steel legend" for d in devs)
                 log(f"openrgb: dispositivos {todos}")
                 perfil = _ler_perfil(cli, log)
                 ultimo_erro = ""
@@ -472,7 +475,7 @@ def _laco(estado, brilho_para, parar, log, registro=None, controles=None):
             referencia, novo = ler_alvo()
             if novo != atual:
                 inicio = atual if atual is not None else novo
-                passos = 1 if atual is None else FADE_PASSOS
+                passos = 1 if atual is None or placa_b450m else FADE_PASSOS
                 transicao = object() if passos > 1 else None
                 log(f"openrgb diagnóstico: início fade passos={passos} musica={estado.get('musica')!r} cor_capa={estado.get('cor_capa')} cor_viva={estado.get('cor_viva')} alvo={ {k: v[0] if v else None for k, v in novo.items()} }")
                 if registro is not None:
