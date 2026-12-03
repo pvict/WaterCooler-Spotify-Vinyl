@@ -17,6 +17,50 @@ class SincroniaLedsTests(unittest.TestCase):
             with self.subTest(cor=cor):
                 self.assertEqual(leds_openrgb.realcar(cor), esperada)
 
+    def test_openrgb_reaplica_a_mesma_cor_apos_perder_o_controle(self):
+        for modo_externo in (0, 1):
+            with self.subTest(modo_externo=modo_externo):
+                parar = threading.Event()
+                cor = (24, 120, 220)
+                led = SimpleNamespace(id=0)
+                zona = SimpleNamespace(name="Addressable Header", leds=[led], colors=[])
+                modos = [SimpleNamespace(name="Static"), SimpleNamespace(name="Rainbow")]
+                placa = SimpleNamespace(name="ASRock teste", zones=[zona], modes=modos,
+                                        active_mode=0, update=lambda: None)
+                chave = leds_openrgb._chave(placa, zona)
+                aplicados, envios = [], []
+
+                def selecionar(modo):
+                    aplicados.append(modo)
+                    placa.active_mode = 0
+
+                def enviar(_zonas, cores, escrito, etapa, passos, _parar, _log, registro, publicar):
+                    envios.append((cores[chave], etapa, passos))
+                    escrito.update(cores)
+                    publicar()
+                    if len(envios) == 1:
+                        placa.active_mode = modo_externo
+                        zona.colors = [leds_openrgb.RGBColor(255, 0, 255)]
+                    return len(envios) == 2
+
+                placa.set_mode = selecionar
+                cli = SimpleNamespace(devices=[placa], disconnect=lambda: None)
+                config = SimpleNamespace(config={"cor_fundo": cor})
+                estado = {"midia_pronta": True, "modo_exibicao": "video"}
+                limite = threading.Timer(0.4, parar.set)
+                limite.start()
+                try:
+                    with patch.object(leds_openrgb, "OpenRGBClient", return_value=cli), \
+                         patch.object(leds_openrgb, "_ler_perfil", return_value={}), \
+                         patch.object(leds_openrgb, "_enviar_etapa", side_effect=enviar), \
+                         patch.object(leds_openrgb, "INTERVALO_VERIFICAR_ESTADO", 0.01, create=True):
+                        leds_openrgb._laco(estado, lambda _: 100, parar, lambda _: None, controles=config)
+                finally:
+                    limite.cancel()
+                self.assertEqual(aplicados, ["static"] * (1 + modo_externo))
+                self.assertEqual(envios, [([cor], 1, 1), ([cor], 1, 1)])
+                self.assertEqual(estado[CHAVE_PASSO].cor_pc, cor)
+
     def test_fita_acompanha_cada_passo_mesmo_com_envios_espacados_na_placa(self):
         self.verificar_passos("musica")
 

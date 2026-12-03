@@ -48,6 +48,7 @@ INTERVALO_ZONAS = 0.10  # Tempo previsto por zona, usado para manter a duração
 INTERVALO_ADDRESSABLE_EXTRA = 0.20  # Limita a frequência de gravações no header ARGB durante fades
 PAUSA_LED_MIN = 0.020   # Pelo menos 20ms de pausa após cada comando individual
 CHECA_A_CADA = 0.05     # Resposta quase instantânea ao trocar de música
+INTERVALO_VERIFICAR_ESTADO = 10.0  # Consulta ao SDK fora das transições
 ESPERA_ERRO = 10                 # segundos antes de tentar reconectar
 PROTOCOLO = 3                   # 3 evita a espera de ~10 s do pedido de plugins
 SATURACAO_MIN = 0.85             # Sobe de 0.65 para 0.85 -> remove o tom "lavado/rosa" dos LEDs
@@ -324,15 +325,12 @@ def _enviar_etapa(zonas, cores, escrito, etapa, passos, parar, log, registro=Non
     return False
 
 
-def _modo_fixo(dev):
+def _modo_fixo(dev, *, reaplicar=False):
     nomes = [m.name.lower() for m in dev.modes]
     for modo in ("direct", "static"):
         if modo in nomes:
-            try:
-                if nomes[dev.active_mode] == modo:
-                    return f"{modo} (já ativo)"
-            except Exception:
-                pass
+            if not reaplicar and dev.active_mode == nomes.index(modo):
+                return None
             dev.set_mode(modo)
             return modo
     return None
@@ -396,6 +394,7 @@ def _laco(estado, brilho_para, parar, log, registro=None, controles=None):
     avisou_espera_midia = False
     liberou_por_timeout = False
     ultimo_estado_registrado = None
+    proxima_verificacao = 0.0
 
     def ler_alvo():
         config = controles.config if controles is not None else {}
@@ -431,7 +430,8 @@ def _laco(estado, brilho_para, parar, log, registro=None, controles=None):
             liberou_por_timeout = True
 
         try:
-            if cli is None:
+            reconectou = cli is None
+            if reconectou:
                 log(f"openrgb: conectando (protocolo {PROTOCOLO or 'auto'})...")
                 t0 = time.time()
                 cli = OpenRGBClient(
@@ -442,19 +442,32 @@ def _laco(estado, brilho_para, parar, log, registro=None, controles=None):
                 devs = [d for d in cli.devices if _quer(d.name)]
                 log(f"openrgb: dispositivos {todos}")
                 perfil = _ler_perfil(cli, log)
-                modos = [_modo_fixo(d) for d in devs]
+                ultimo_erro = ""
+
+            agora = time.monotonic()
+            if reconectou or agora >= proxima_verificacao:
+                if not reconectou:
+                    for dev in devs:
+                        dev.update()
+                # Reaplica ao conectar, mesmo que o SDK informe o modo fixo.
+                modos = [_modo_fixo(d, reaplicar=reconectou) for d in devs]
                 zonas = _zonas(devs)
                 # A fita tem uma cor só. Priorize o header ARGB dos fans.
                 chave_rgb = min((chave for chave, _, zona in zonas if zona.leds),
                                 key=lambda chave: "addressable header" not in chave.lower(),
                                 default=None)
-                log(f"openrgb: controlando zonas {[k for k, _, _ in zonas]} {modos}")
-                if registro is not None:
-                    registro.registrar("conexao_sdk", dispositivos=todos, modos=modos,
-                                       zonas={k: len(z.leds) for k, _, z in zonas})
-                atual = None
-                escrito = {}
-                ultimo_erro = ""
+                if reconectou:
+                    log(f"openrgb: controlando zonas {[k for k, _, _ in zonas]} {modos}")
+                    if registro is not None:
+                        registro.registrar("conexao_sdk", dispositivos=todos, modos=modos,
+                                           zonas={k: len(z.leds) for k, _, z in zonas})
+                    atual, escrito = None, {}
+                elif any(modos) or any(
+                        escrito.get(chave) != [(cor.red, cor.green, cor.blue) for cor in zona.colors]
+                        for chave, _, zona in zonas):
+                    log("openrgb: estado alterado no controlador; restaurando a cor atual")
+                    atual, escrito = None, {}
+                proxima_verificacao = time.monotonic() + INTERVALO_VERIFICAR_ESTADO
 
             referencia, novo = ler_alvo()
             if novo != atual:
