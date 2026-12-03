@@ -173,7 +173,7 @@ def cor_secundaria_da_capa(img):
     grupos = {}
     pixels_hsv = img.convert("HSV").get_flattened_data()
     for pixel, (matiz, saturacao, valor) in zip(img.get_flattened_data(), pixels_hsv):
-        if saturacao < 64 or valor < 64:
+        if saturacao < 64 or valor < 48:
             continue
         # Agrupa tons próximos, inclusive vermelhos nos dois extremos do matiz.
         grupo = ((matiz * 12 + 128) // 256) % 12

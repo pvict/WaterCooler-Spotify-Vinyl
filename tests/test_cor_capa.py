@@ -62,6 +62,12 @@ class CorCapaTests(unittest.TestCase):
             quadro = tela.renderizar(estado)
         self.assertEqual(quadro.getpixel((240 + raio - 1, 240)), cor_viva)
 
+    def test_cor_secundaria_pode_ser_escura(self):
+        capa = Image.new("RGB", (64, 64))
+        capa.paste((27, 58, 33), (10, 10, 30, 30))
+        fallback = (0, 0, 0, 255)
+        self.assertEqual(tela.cor_viva_da_capa(capa, fallback), (27, 58, 33, 255))
+
     def test_paleta_conserva_cores_escuras_saturadas_e_cinza_claro(self):
         for cor in ((5, 15, 55), (70, 8, 22), (140, 140, 140)):
             with self.subTest(cor=cor):
