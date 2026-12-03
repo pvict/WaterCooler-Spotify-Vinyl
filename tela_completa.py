@@ -76,14 +76,6 @@ MARQUEE_LARGURA = 325
 PLAYLIST_LARGURA = 240
 MARQUEE_MARGEM = 25
 MARQUEE_VELOCIDADE = 35.0
-LEGENDA_EXIBICAO_INICIAL = 20.0
-LEGENDA_INTERVALO_REEXIBICAO = 300.0
-LEGENDA_DURACAO_REEXIBICAO = 10.0
-LEGENDA_FADE = 1.0
-LEGENDA_INTERVALO_DESLOCAMENTO = 60.0
-LEGENDA_DESLOCAMENTOS = ((0, 0), (3, 0), (3, -3), (0, -3))
-TITULO_CURTO_PERIODO = 8.0
-TITULO_CURTO_AMPLITUDE = 2
 PROXIMA_ANTECEDENCIA = 22.0
 PROXIMA_DURACAO = 7.0
 PROXIMA_RETORNO_ALBUM = PROXIMA_ANTECEDENCIA - PROXIMA_DURACAO
@@ -177,8 +169,33 @@ def txt(d, x, y, texto, f, cor, ancora="mt"):
     )
 
 
+def cor_secundaria_da_capa(img):
+    grupos = {}
+    pixels_hsv = img.convert("HSV").get_flattened_data()
+    for pixel, (matiz, saturacao, valor) in zip(img.get_flattened_data(), pixels_hsv):
+        if saturacao < 64 or valor < 48:
+            continue
+        # Agrupa tons próximos, inclusive vermelhos nos dois extremos do matiz.
+        grupo = ((matiz * 12 + 128) // 256) % 12
+        grupos.setdefault(grupo, []).append(pixel)
+
+    mais_frequente = max(grupos.values(), key=len, default=())
+    quantidade = len(mais_frequente)
+    if quantidade * 100 < img.width * img.height:
+        return (255, 255, 255, 255)
+    return (*(round(sum(canal) / quantidade) for canal in zip(*mais_frequente)), 255)
+
+
 def cor_viva_da_capa(img, fallback):
     pequena = img.resize((64, 64), Image.BILINEAR)
+    neutros_escuros = 0
+    for pixel in pequena.get_flattened_data():
+        valor = max(pixel)
+        if valor <= 88 and valor - min(pixel) <= max(6, valor * 0.18):
+            neutros_escuros += 1
+    if neutros_escuros * 2 > pequena.width * pequena.height:
+        return cor_secundaria_da_capa(pequena)
+
     paleta = getattr(Image, "Palette", Image).ADAPTIVE
     pequena = pequena.convert("P", palette=paleta, colors=8)
     pal = pequena.getpalette()
@@ -427,14 +444,6 @@ def deslocamento_playlist(largura, tempo_visivel):
     return round(min(percorrido, percurso_playlist(largura))) - MARQUEE_MARGEM
 
 
-def opacidade_legenda(posicao):
-    if posicao < LEGENDA_INTERVALO_REEXIBICAO:
-        return 1.0 - _suave((posicao - LEGENDA_EXIBICAO_INICIAL) / LEGENDA_FADE)
-    fase = posicao % LEGENDA_INTERVALO_REEXIBICAO
-    tempo_da_borda = min(fase, LEGENDA_DURACAO_REEXIBICAO - fase)
-    return _suave(tempo_da_borda / LEGENDA_FADE)
-
-
 def renderizar(snap):
     global _cache_marquee_pos
     global _cache_marquee_titulo, _cache_marquee_img, _cache_marquee_largura
@@ -545,21 +554,8 @@ def renderizar(snap):
     texto_alpha = snap.get("texto_alpha", 1.0)
     dy_texto = int(round(snap.get("texto_dy", 0.0)))
     modo_playlist_texto = snap.get("modo_playlist_texto", False)
-    posicao_legenda = None if modo_playlist_texto else snap.get("posicao_legenda")
-    if posicao_legenda is not None:
-        texto_alpha *= opacidade_legenda(posicao_legenda)
     _img_base = None
     if musica and texto_alpha > 0.0:
-        tempo_visual = snap.get("tempo_visual")
-        if tempo_visual is None:
-            tempo_visual = time.monotonic()
-        centro_texto = cx
-        if posicao_legenda is not None:
-            etapa = int(tempo_visual // LEGENDA_INTERVALO_DESLOCAMENTO) % len(LEGENDA_DESLOCAMENTOS)
-            dx, dy = LEGENDA_DESLOCAMENTOS[etapa]
-            centro_texto += dx
-            dy_texto += dy
-
         if texto_alpha < 0.999:
             # o texto é desenhado numa camada própria para poder aplicar o fade
             _img_base = img
@@ -569,7 +565,7 @@ def renderizar(snap):
         y_texto = cy + raio_anel + 20 + dy_texto
         y_titulo = y_texto
         if modo_playlist_texto:
-            txt(d, centro_texto, y_texto, snap.get("rotulo_aviso") or "Você está ouvindo",
+            txt(d, cx, y_texto, snap.get("rotulo_aviso") or "Você está ouvindo",
                 F_ARTISTA, (200, 200, 200, 255))
             y_titulo += 25
         
@@ -581,11 +577,7 @@ def renderizar(snap):
         cabe_uma_vez = (percurso_playlist(largura_titulo) == 0 if aviso_playlist
                        else largura_titulo <= largura_janela)
         if cabe_uma_vez:
-            centro_titulo = centro_texto
-            if posicao_legenda is not None:
-                fase = math.tau * (posicao_legenda % TITULO_CURTO_PERIODO) / TITULO_CURTO_PERIODO
-                centro_titulo += round(TITULO_CURTO_AMPLITUDE * math.sin(fase))
-            txt(d, centro_titulo, y_titulo, titulo_str, F_TITULO, (255, 255, 255, 255))
+            txt(d, cx, y_titulo, titulo_str, F_TITULO, (255, 255, 255, 255))
         else:
             if _cache_marquee_titulo != titulo_str:
                 _cache_marquee_titulo = titulo_str
@@ -600,6 +592,9 @@ def renderizar(snap):
                 )
                 _cache_marquee_largura = int(d.textlength(titulo_str + "    •    ", font=F_TITULO))
 
+            tempo_visual = snap.get("tempo_visual")
+            if tempo_visual is None:
+                tempo_visual = time.monotonic()
             if aviso_playlist:
                 inicio_leitura = snap.get("inicio_leitura_texto")
                 tempo_visivel = tempo_visual - inicio_leitura if inicio_leitura is not None else 0.0
@@ -630,11 +625,11 @@ def renderizar(snap):
             a_fade = ImageChops.multiply(a, _cache_marquee_mascara)
             janela = Image.merge("RGBA", (r, g, b, a_fade))
             
-            x_pos = centro_texto - (largura_janela // 2)
+            x_pos = cx - (largura_janela // 2)
             img.alpha_composite(janela, (x_pos, int(y_titulo)))
             
         if artista and not modo_playlist_texto:
-            txt(d, centro_texto, y_texto + 35, cortar(d, artista, F_ARTISTA),
+            txt(d, cx, y_texto + 35, cortar(d, artista, F_ARTISTA),
                 F_ARTISTA, (200, 200, 200, 255))
 
     if _img_base is not None:
@@ -857,7 +852,6 @@ class Painel:
         self.rotulo_aviso_alvo = None
         self.t_texto = None     # início da animação de troca de texto
         self._inicio_leitura_texto = None
-        self._posicao_legenda = None
         self.angulo = 0.0
         self.vel = 0.0
         self._v_alvo = None
@@ -1100,11 +1094,6 @@ class Painel:
                     u = _suave(u)
                     ta, dy = u, TEXTO_DESLOC * (1 - u)
 
-        # Até o fim do fade de troca, o título anterior conserva seu próprio tempo.
-        if not self.modo_playlist_texto and musica is not None and self.titulo == musica:
-            self._posicao_legenda = (posicao_atual(snap, agora)
-                                    if tocando or snap.get("dur", 0) > 0 else None)
-
         # HUD de volume
         volume_alvo = snap.get("volume")
         if volume_alvo is not None:
@@ -1126,7 +1115,7 @@ class Painel:
 
         cor = _cor_rgba(cor)
         snap.update(musica=self.titulo, capa=capa_img, cor_viva=cor, cor_capa=cor,
-                    texto_alpha=ta, texto_dy=dy, posicao_legenda=self._posicao_legenda,
+                    texto_alpha=ta, texto_dy=dy,
                     hud_alpha=_suave(self.hud),
                     volume_visual=self.volume_anim,
                     modo_playlist_texto=self.modo_playlist_texto,
@@ -1794,7 +1783,7 @@ def main():
     watcher_playlist.iniciar()
     try:
         import leds_openrgb
-        leds_openrgb.iniciar(estado, brilho_para, parar, log)
+        leds_openrgb.iniciar(estado, brilho_para, parar, log, controles=controles)
     except ImportError as exc:
         log(f"LEDs desligados (openrgb-python não instalado): {exc}")
     

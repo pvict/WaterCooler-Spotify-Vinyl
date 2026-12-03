@@ -90,6 +90,7 @@ Enable **Letras** to show synchronized lyrics on the USB display. The full-scree
 | --- | --- |
 | **Brilho / Auto** | Adjust screen brightness, or let it follow the time of day. **0%** and the power button turn off the screen. |
 | **Playback buttons** | Shuffle, previous, play/pause, next and repeat, when Spotify exposes those controls to Windows. |
+| **Inicialização** | Turn on **Iniciar com o Windows** and choose the display mode used at sign-in. The default is **Dinâmico**. |
 | **Fundo → Escolher vídeo** | Pick your background; the app converts it and saves your choice. **Padrão** restores the included video. |
 
 <details>
@@ -110,7 +111,7 @@ Open **Fundo**, click **Escolher vídeo** and let the app prepare it. **Padrão*
   <img src="docs/images/turing-vinyl-rgb-strip.png" alt="Turing Vinyl alongside its Lotus Lantern Bluetooth RGB strip panel with color wheel, RGB HSV HEX inputs and brightness slider" width="1000">
 </p>
 
-Open **Fita RGB**. Choose **Música** to follow the album or **Manual** for the color wheel and RGB, HSV or HEX inputs. The brightness slider adjusts the strip; **Tela** follows the PC LEDs' brightness. [Connection guide](docs/integrations.md#bluetooth-strip-with-lotus-lantern).
+Open **Fita RGB**. Choose **Dinâmico** to follow the fans and motherboard's colors and brightness, **Música** to follow the album with strip-specific calibration, or **Manual** to set a fixed color. [Connection guide](docs/integrations.md#bluetooth-strip-with-lotus-lantern).
 
 </details>
 

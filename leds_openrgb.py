@@ -48,6 +48,7 @@ INTERVALO_ZONAS = 0.10  # Tempo previsto por zona, usado para manter a duração
 INTERVALO_ADDRESSABLE_EXTRA = 0.20  # Limita a frequência de gravações no header ARGB durante fades
 PAUSA_LED_MIN = 0.020   # Pelo menos 20ms de pausa após cada comando individual
 CHECA_A_CADA = 0.05     # Resposta quase instantânea ao trocar de música
+INTERVALO_VERIFICAR_ESTADO = 10.0  # Consulta ao SDK fora das transições
 ESPERA_ERRO = 10                 # segundos antes de tentar reconectar
 PROTOCOLO = 3                   # 3 evita a espera de ~10 s do pedido de plugins
 SATURACAO_MIN = 0.85             # Sobe de 0.65 para 0.85 -> remove o tom "lavado/rosa" dos LEDs
@@ -67,7 +68,7 @@ def realcar(cor):
     # Identifica rosas pelo matiz antes das regras de vermelho/roxo. Isso inclui
     # tons como (254, 95, 153), sem puxar laranjas/salmões cujo matiz é mais quente.
     h_original, s_original, v_original = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
-    if r > 120 and 0.92 <= h_original <= 0.985 and s_original >= 0.25 and b > g:
+    if r > 120 and 0.92 <= h_original <= 355.5 / 360 and s_original >= 0.25 and b > g:
         # Preserva um pouco do verde e reforça menos o azul para um rosa mais claro,
         # evitando que o resultado se aproxime demais do roxo/magenta.
         fator_brilho = 255.0 / max(r, 1) if r > 220 else 1.0
@@ -206,15 +207,15 @@ def _zonas(devs):
     return [(_chave(d, z), d, z) for d in devs for z in d.zones if _quer_zona(z.name)]
 
 
-def cores_alvo(estado, brilho, zonas, perfil):
+def cores_alvo(estado, brilho, zonas, perfil, config=None):
     """Cores desejadas por LED de cada zona, chave = 'dispositivo|zona'."""
-    referencia = referencia_rgb(dict(estado), brilho)
+    referencia = referencia_rgb(dict(estado), config or {}, brilho)
     return _cores_por_zona(referencia, zonas, perfil)
 
 
 def _cores_por_zona(referencia, zonas, perfil):
     fator = max(0, min(100, referencia.brilho)) / 100
-    cor_unica = realcar(referencia.capa) if referencia.capa is not None else None
+    cor_unica = realcar(referencia.capa) if referencia.capa is not None else referencia.fundo
     alvo = {}
     for chave, _d, z in zonas:
         n = len(z.leds)
@@ -324,15 +325,12 @@ def _enviar_etapa(zonas, cores, escrito, etapa, passos, parar, log, registro=Non
     return False
 
 
-def _modo_fixo(dev):
+def _modo_fixo(dev, *, reaplicar=False):
     nomes = [m.name.lower() for m in dev.modes]
     for modo in ("direct", "static"):
         if modo in nomes:
-            try:
-                if nomes[dev.active_mode] == modo:
-                    return f"{modo} (já ativo)"
-            except Exception:
-                pass
+            if not reaplicar and dev.active_mode == nomes.index(modo):
+                return None
             dev.set_mode(modo)
             return modo
     return None
@@ -385,7 +383,7 @@ def _ler_perfil(cli, log):
         return {}
 
 
-def _laco(estado, brilho_para, parar, log, registro=None):
+def _laco(estado, brilho_para, parar, log, registro=None, controles=None):
     cli = None
     zonas = []
     perfil = {}
@@ -396,9 +394,11 @@ def _laco(estado, brilho_para, parar, log, registro=None):
     avisou_espera_midia = False
     liberou_por_timeout = False
     ultimo_estado_registrado = None
+    proxima_verificacao = 0.0
 
     def ler_alvo():
-        referencia = referencia_rgb(dict(estado), brilho_para(datetime.datetime.now()))
+        config = controles.config if controles is not None else {}
+        referencia = referencia_rgb(dict(estado), config, brilho_para(datetime.datetime.now()))
         return referencia, _cores_por_zona(referencia, zonas, perfil)
 
     while not parar.is_set():
@@ -430,7 +430,8 @@ def _laco(estado, brilho_para, parar, log, registro=None):
             liberou_por_timeout = True
 
         try:
-            if cli is None:
+            reconectou = cli is None
+            if reconectou:
                 log(f"openrgb: conectando (protocolo {PROTOCOLO or 'auto'})...")
                 t0 = time.time()
                 cli = OpenRGBClient(
@@ -439,22 +440,42 @@ def _laco(estado, brilho_para, parar, log, registro=None):
                 log(f"openrgb: conectou em {time.time() - t0:.1f}s")
                 todos = [d.name for d in cli.devices]
                 devs = [d for d in cli.devices if _quer(d.name)]
+                # Na B450M Steel Legend, evite as gravações intermediárias
+                # para reduzir a carga na controladora durante trocas seguidas.
+                placa_b450m = any(d.name.casefold() == "asrock b450m steel legend" for d in devs)
                 log(f"openrgb: dispositivos {todos}")
                 perfil = _ler_perfil(cli, log)
-                modos = [_modo_fixo(d) for d in devs]
-                zonas = _zonas(devs)
-                log(f"openrgb: controlando zonas {[k for k, _, _ in zonas]} {modos}")
-                if registro is not None:
-                    registro.registrar("conexao_sdk", dispositivos=todos, modos=modos,
-                                       zonas={k: len(z.leds) for k, _, z in zonas})
-                atual = None
-                escrito = {}
                 ultimo_erro = ""
+
+            agora = time.monotonic()
+            if reconectou or agora >= proxima_verificacao:
+                if not reconectou:
+                    for dev in devs:
+                        dev.update()
+                # Reaplica ao conectar, mesmo que o SDK informe o modo fixo.
+                modos = [_modo_fixo(d, reaplicar=reconectou) for d in devs]
+                zonas = _zonas(devs)
+                # A fita tem uma cor só. Priorize o header ARGB dos fans.
+                chave_rgb = min((chave for chave, _, zona in zonas if zona.leds),
+                                key=lambda chave: "addressable header" not in chave.lower(),
+                                default=None)
+                if reconectou:
+                    log(f"openrgb: controlando zonas {[k for k, _, _ in zonas]} {modos}")
+                    if registro is not None:
+                        registro.registrar("conexao_sdk", dispositivos=todos, modos=modos,
+                                           zonas={k: len(z.leds) for k, _, z in zonas})
+                    atual, escrito = None, {}
+                elif any(modos) or any(
+                        escrito.get(chave) != [(cor.red, cor.green, cor.blue) for cor in zona.colors]
+                        for chave, _, zona in zonas):
+                    log("openrgb: estado alterado no controlador; restaurando a cor atual")
+                    atual, escrito = None, {}
+                proxima_verificacao = time.monotonic() + INTERVALO_VERIFICAR_ESTADO
 
             referencia, novo = ler_alvo()
             if novo != atual:
                 inicio = atual if atual is not None else novo
-                passos = 1 if atual is None else FADE_PASSOS
+                passos = 1 if atual is None or placa_b450m else FADE_PASSOS
                 transicao = object() if passos > 1 else None
                 log(f"openrgb diagnóstico: início fade passos={passos} musica={estado.get('musica')!r} cor_capa={estado.get('cor_capa')} cor_viva={estado.get('cor_viva')} alvo={ {k: v[0] if v else None for k, v in novo.items()} }")
                 if registro is not None:
@@ -472,10 +493,11 @@ def _laco(estado, brilho_para, parar, log, registro=None):
                     cores = _misturar(inicio, novo, peso)
 
                     def publicar_passo():
-                        estado[CHAVE_PASSO] = PassoRGB(referencia, transicao, peso)
+                        estado[CHAVE_PASSO] = PassoRGB(
+                            referencia, transicao, peso, cores[chave_rgb][0])
 
                     if _enviar_etapa(zonas, cores, escrito, i, passos, parar, log, registro,
-                                     publicar_passo if zonas else None):
+                                     publicar_passo if chave_rgb is not None else None):
                         return
                     atual = cores
 
@@ -487,11 +509,10 @@ def _laco(estado, brilho_para, parar, log, registro=None):
                         registro.registrar("fim_fade_sdk", passos=passos)
                 continue
 
-            if zonas:
-                passo = estado.get(CHAVE_PASSO)
-                # A calibração ou o brilho podem manter o mesmo RGB na placa.
-                if passo is None or passo.referencia != referencia or passo.peso != 1:
-                    estado[CHAVE_PASSO] = PassoRGB(referencia, None, 1.0)
+            if chave_rgb is not None:
+                passo = PassoRGB(referencia, None, 1.0, novo[chave_rgb][0])
+                if estado.get(CHAVE_PASSO) != passo:
+                    estado[CHAVE_PASSO] = passo
 
         except Exception as exc:
             estado.pop(CHAVE_PASSO, None)
@@ -510,12 +531,12 @@ def _laco(estado, brilho_para, parar, log, registro=None):
             continue
         parar.wait(CHECA_A_CADA)
 
-def iniciar(estado, brilho_para, parar, log):
+def iniciar(estado, brilho_para, parar, log, controles=None):
     registro = RegistroLEDs(log)
 
     def executar():
         try:
-            _laco(estado, brilho_para, parar, log, registro)
+            _laco(estado, brilho_para, parar, log, registro, controles)
         finally:
             estado.pop(CHAVE_PASSO, None)
             registro.fechar()

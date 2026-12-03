@@ -25,8 +25,11 @@ from PIL import Image, ImageDraw, ImageFilter, ImageTk
 from aparencia_windows import preparar_janela, preparar_identidade_processo
 from controles_spotify import ControlesSpotify
 from fundo_usuario import ConversorFundo
+from editor_fundo import EditorFundo
+from inicio_windows import ARG_INICIO_WINDOWS, configurar_inicio_windows, inicio_windows_ativo
 from leds_lotus import pasta_valida
 from painel_lotus import PainelLotus
+from painel_cor_fundo import PainelCorFundo
 from controle_interface import (LIMITE_SINCRONIA_CLIPE_MS, LIMITE_SINCRONIA_LETRAS_MS, PREFIXO,
                                 brilho_horario, carregar, salvar, reservar_execucao, liberar_execucao)
 from estilo_interface import (CanvasSuave, FonteInterface, Dica, configurar_dpi,
@@ -533,10 +536,10 @@ class Slider(CanvasSuave):
 
 class PainelFundo(CanvasSuave):
     def __init__(self, master):
-        super().__init__(master, width=452, height=248, bg=CARTAO,
+        super().__init__(master, width=452, height=350, bg=CARTAO,
                          highlightthickness=0, bd=0)
         self.janela, self.f_sans = master, master.f_sans
-        self.definir_fundo(superficie((452, 248), "#f1f1ed", raio=22))
+        self.definir_fundo(superficie((452, 350), "#f1f1ed", raio=22))
         self.create_text(24, 24, text="Fundo", anchor="nw", font=master.f_modo, fill=TEXTO)
         self.fechar = Botao(self, "", master.alternar_painel_fundo, simbolo="fechar",
                             largura=40, altura=40, fundo=CARTAO, dica="Fechar")
@@ -548,13 +551,26 @@ class PainelFundo(CanvasSuave):
         self.padrao = Botao(self, "Padrão", master.acao_fundo,
                             largura=162, altura=48, fundo=CARTAO)
         self.create_window(264, 98, window=self.padrao, anchor="nw")
-        self.percentual = self.create_text(428, 159, anchor="ne", font=master.f_pequena,
+        self.ajustar = Botao(self, "Ajustar vídeo", master.ajustar_fundo,
+                             largura=190, altura=44, fundo=CARTAO,
+                             dica="Prévia, posição, zoom e ajustes da imagem")
+        self.create_window(16, 150, window=self.ajustar, anchor="nw")
+        self.create_text(225, 172, text="Posição, zoom e imagem", font=master.f_pequena,
+                         anchor="w", fill=SECUNDARIO)
+        self.percentual = self.create_text(428, 204, anchor="ne", font=master.f_pequena,
                                            fill=SECUNDARIO)
-        self.barra = self.create_line(25, 183, 428, 183, fill="#d0d2d0", width=5,
+        self.barra = self.create_line(25, 226, 428, 226, fill="#d0d2d0", width=5,
                                       capstyle=tk.ROUND)
-        self.preenchimento = self.create_line(25, 183, 25, 183, width=5, capstyle=tk.ROUND)
-        self.status = self.create_text(24, 202, anchor="nw", font=master.f_pequena,
+        self.preenchimento = self.create_line(25, 226, 25, 226, width=5, capstyle=tk.ROUND)
+        self.status = self.create_text(24, 245, anchor="nw", font=master.f_pequena,
                                        fill=SECUNDARIO, width=405)
+        self.cor_leds = Botao(self, "Cor dos LEDs", master.abrir_cor_fundo,
+                              largura=190, altura=44, fundo=CARTAO,
+                              dica="Escolher a iluminação do vídeo de fundo")
+        self.create_window(16, 295, window=self.cor_leds, anchor="nw")
+        self.cor_amostra = self.create_oval(234, 311, 248, 325, outline="")
+        self.cor_texto = self.create_text(260, 318, anchor="w", font=master.f_pequena,
+                                        fill=SECUNDARIO)
 
     def atualizar(self):
         janela = self.janela
@@ -568,14 +584,56 @@ class PainelFundo(CanvasSuave):
                               ativo=ocupado or janela.config_usuario["video_ocioso"] is not None,
                               cor=janela.cor_modo)
         self.fechar.atualizar(cor=janela.cor_modo)
+        self.cor_leds.atualizar(cor=janela.cor_modo)
+        self.ajustar.atualizar(ativo=not ocupado, cor=janela.cor_modo)
+        cor = janela.config_usuario.get("cor_fundo")
+        hexa = "#%02X%02X%02X" % tuple(cor) if cor is not None else None
+        self.itemconfigure(self.cor_amostra, fill=hexa or janela.cor_modo)
+        self.itemconfigure(self.cor_texto, text=hexa or "Perfil original")
         progresso = janela.fundo_progresso
         valor = 0 if progresso is None else progresso
-        self.coords(self.preenchimento, 25, 183, 25 + 403 * valor / 100, 183)
+        self.coords(self.preenchimento, 25, 226, 25 + 403 * valor / 100, 226)
         self.itemconfigure(self.preenchimento, fill=janela.cor_modo,
                             state="normal" if valor > 0 else "hidden")
         self.itemconfigure(self.percentual, text=f"{valor}%" if ocupado and progresso is not None else "")
         texto, cor = janela.fundo_status
         self.itemconfigure(self.status, text=texto if len(texto) <= 140 else texto[:137] + "…", fill=cor)
+
+
+class PainelInicializacao(CanvasSuave):
+    def __init__(self, janela):
+        super().__init__(janela, width=452, height=235, bg=CARTAO,
+                         highlightthickness=0, bd=0)
+        self.janela = janela
+        self.definir_fundo(superficie((452, 235), "#f1f1ed", raio=22))
+        self.create_text(24, 24, text="Inicialização", anchor="nw", font=janela.f_modo, fill=TEXTO)
+        self.fechar = Botao(self, "", janela.alternar_painel_inicio, simbolo="fechar",
+                            largura=40, altura=40, fundo=CARTAO, dica="Fechar")
+        self.create_window(395, 11, window=self.fechar, anchor="nw")
+        self.ativar = Botao(self, "Iniciar com o Windows", janela.alternar_inicio_windows,
+                            largura=224, altura=48, fundo=CARTAO, foco_na_face=True)
+        self.create_window(16, 60, window=self.ativar, anchor="nw")
+        self.status = self.create_text(258, 84, anchor="w", font=janela.f_pequena, fill=SECUNDARIO)
+        self.create_text(24, 121, text="Modo ao iniciar", anchor="nw", font=janela.f_sans, fill=TEXTO)
+        self.modos = {}
+        for i, (modo, nome, _, _) in enumerate(MODOS):
+            botao = Botao(self, nome, lambda m=modo: janela.mudar_modo_inicio(m),
+                          largura=103, altura=44, fundo=CARTAO, foco_na_face=True)
+            self.modos[modo] = botao
+            self.create_window(16 + 106 * i, 145, window=botao, anchor="nw")
+        self.aviso = self.create_text(24, 198, anchor="nw", width=404,
+                                       font=janela.f_pequena, fill="#966022")
+
+    def atualizar(self, ativa, aviso=""):
+        cor = self.janela.cor_modo
+        self.fechar.atualizar(cor=cor)
+        self.ativar.atualizar(ativo=ativa is not None, selecionado=bool(ativa), cor=cor)
+        status = "Ativada" if ativa else "Indisponível" if ativa is None else "Desativada"
+        self.itemconfigure(self.status, text=status)
+        self.itemconfigure(self.aviso, text=aviso)
+        modo_inicio = self.janela.config_usuario["modo_inicio"]
+        for modo, botao in self.modos.items():
+            botao.atualizar(selecionado=modo == modo_inicio, cor=cor)
 
 
 class Motor:
@@ -668,7 +726,7 @@ class Motor:
 
 
 class Janela(tk.Tk):
-    def __init__(self):
+    def __init__(self, inicio_windows=False):
         configurar_dpi()
         super().__init__()
         self.relogio_animacao = RelogioAnimacaoWindows()
@@ -681,6 +739,8 @@ class Janela(tk.Tk):
         self.carregar_icone()
         self.protocol("WM_DELETE_WINDOW", self.fechar)
         self.config_usuario = carregar()
+        if inicio_windows:
+            self.config_usuario.update(modo=self.config_usuario["modo_inicio"], gaming=False)
         self._arraste_brilho_ativo = False
         self._brilho_antes_arraste = self.config_usuario["brilho"]
         self._sincronia_aberta = None
@@ -691,7 +751,10 @@ class Janela(tk.Tk):
         self.midia_ocupada = False
         self.conversor_fundo = ConversorFundo()
         self.fundo_painel_aberto, self.fundo_convertendo = False, False
+        self.inicio_painel_aberto = False
         self.lotus_painel = None
+        self.cor_fundo_painel = None
+        self.editor_fundo = None
         self.fundo_nome_em_preparo = ""
         self.fundo_progresso, self.fundo_pendente = 0, False
         self.fundo_status = ("Escolha um vídeo. A preparação acontece aqui no app.", SECUNDARIO)
@@ -736,6 +799,8 @@ class Janela(tk.Tk):
         self.after_idle(self.preparar_moldura)
         self.after(50, self.eventos)
         self.bind("<Escape>", lambda e: self.fechar_paineis())
+        if inicio_windows:
+            self.after_idle(self.alternar_motor)
 
     def texto(self, x, y, texto, fonte=None, cor=TEXTO, **opcoes):
         return self.canvas.create_text(x, y, text=texto, font=fonte or self.f_sans,
@@ -771,6 +836,10 @@ class Janela(tk.Tk):
         self.status_ponto = c.create_oval(102, 67, 108, 73, fill=SECUNDARIO, outline="")
         self.status_texto = c.create_text(116, 70, text="Pronto", font=self.f_pequena,
                                           fill=SECUNDARIO, anchor="w")
+        self.inicio_botao = Botao(self, "Inicialização", self.alternar_painel_inicio,
+                                  largura=160, altura=48, simbolo="ajustes",
+                                  dica="Configurar a inicialização com o Windows")
+        c.create_window(654, 19, window=self.inicio_botao, anchor="nw")
         self.fundo_botao = Botao(self, "Fundo", self.alternar_painel_fundo,
                                  largura=130, altura=48, simbolo="video", dica="Escolher o vídeo de fundo")
         c.create_window(822, 19, window=self.fundo_botao, anchor="nw")
@@ -864,6 +933,9 @@ class Janela(tk.Tk):
         self.fundo_painel = PainelFundo(self)
         self.fundo_painel_item = c.create_window(504, 77, window=self.fundo_painel,
                                                  anchor="nw", state="hidden")
+        self.inicio_painel = PainelInicializacao(self)
+        self.inicio_painel_item = c.create_window(504, 77, window=self.inicio_painel,
+                                                  anchor="nw", state="hidden")
         self.atualizar_controles()
         self.fundo_painel.atualizar()
 
@@ -889,6 +961,14 @@ class Janela(tk.Tk):
         else:
             self.lotus_painel.abrir()
 
+    def abrir_cor_fundo(self):
+        if self.cor_fundo_painel is None:
+            self.cor_fundo_painel = PainelCorFundo(self, Botao, Slider)
+        if self.cor_fundo_painel.visivel:
+            self.cor_fundo_painel.fechar()
+        else:
+            self.cor_fundo_painel.abrir()
+
     def alternar_lotus(self):
         ativa = not self.config_usuario.get("lotus_ativo", False)
         if ativa and not pasta_valida(self.config_usuario.get("lotus_pasta")):
@@ -902,12 +982,49 @@ class Janela(tk.Tk):
         self.mensagem("Fita RGB conecta ao iniciar a exibição." if ativa and not self.rodando else "")
 
     def alternar_painel_fundo(self):
+        if not self.fundo_painel_aberto and self.inicio_painel_aberto:
+            self.alternar_painel_inicio()
         self.fundo_painel_aberto = not self.fundo_painel_aberto
         self.fundo_painel.atualizar()
         self.canvas.itemconfigure(self.fundo_painel_item,
                                    state="normal" if self.fundo_painel_aberto else "hidden")
         if self.fundo_painel_aberto:
             self.canvas.tag_raise(self.fundo_painel_item)
+
+    def alternar_painel_inicio(self):
+        if not self.inicio_painel_aberto and self.fundo_painel_aberto:
+            self.alternar_painel_fundo()
+        self.inicio_painel_aberto = not self.inicio_painel_aberto
+        self.canvas.itemconfigure(self.inicio_painel_item,
+                                   state="normal" if self.inicio_painel_aberto else "hidden")
+        if self.inicio_painel_aberto:
+            self.atualizar_painel_inicio()
+            self.canvas.tag_raise(self.inicio_painel_item)
+
+    def atualizar_painel_inicio(self, aviso=""):
+        try:
+            ativa = inicio_windows_ativo()
+        except OSError:
+            ativa = None
+            aviso = aviso or "Não foi possível consultar a inicialização do Windows."
+        self.inicio_painel.atualizar(ativa, aviso)
+
+    def alternar_inicio_windows(self):
+        try:
+            configurar_inicio_windows(not inicio_windows_ativo())
+        except OSError:
+            self.atualizar_painel_inicio("Não foi possível alterar a inicialização do Windows.")
+        else:
+            self.atualizar_painel_inicio()
+
+    def mudar_modo_inicio(self, modo):
+        try:
+            salvar(dict(self.config_usuario, modo_inicio=modo))
+        except OSError:
+            self.atualizar_painel_inicio("Não foi possível salvar o modo de inicialização.")
+        else:
+            self.config_usuario["modo_inicio"] = modo
+            self.atualizar_painel_inicio()
 
     def escolher_fundo(self):
         if self.fundo_convertendo or self.conversor_fundo.ocupado:
@@ -918,13 +1035,33 @@ class Janela(tk.Tk):
                        ("Todos os arquivos", "*.*")])
         if not caminho or self.encerrando:
             return
-        if self.conversor_fundo.iniciar(caminho):
+        self.abrir_editor_fundo(caminho)
+
+    def ajustar_fundo(self):
+        if self.fundo_convertendo:
+            return
+        config = self.config_usuario
+        origem = config.get("video_origem") or config["video_ocioso"] or str(RAIZ / "video_fundo.mp4")
+        self.abrir_editor_fundo(origem, config.get("video_ajustes"))
+
+    def abrir_editor_fundo(self, caminho, ajustes=None):
+        if self.editor_fundo is None:
+            self.editor_fundo = EditorFundo(self, Botao, Slider)
+        self.editor_fundo.abrir(caminho, ajustes)
+
+    def preparar_fundo(self, caminho, ajustes):
+        if self.fundo_convertendo or self.conversor_fundo.ocupado:
+            self.mensagem("Aguarde a preparação do fundo atual.", "#966022")
+            return False
+        if self.conversor_fundo.iniciar(caminho, ajustes):
             self.fundo_convertendo = True
             self.fundo_nome_em_preparo = Path(caminho).name
             self.fundo_progresso = 0
             self.fundo_status = ("Abrindo o vídeo…", SECUNDARIO)
             self.fundo_botao.atualizar(texto="Preparando…")
             self.fundo_painel.atualizar()
+            return True
+        return False
 
     def acao_fundo(self):
         if self.fundo_convertendo:
@@ -934,13 +1071,14 @@ class Janela(tk.Tk):
         else:
             self.definir_fundo(None, "")
 
-    def definir_fundo(self, caminho, nome):
-        anterior = (self.config_usuario["video_ocioso"], self.config_usuario["video_ocioso_nome"])
-        self.config_usuario.update(video_ocioso=caminho, video_ocioso_nome=nome)
+    def definir_fundo(self, caminho, nome, origem=None, ajustes=None):
+        anterior = dict(self.config_usuario)
+        self.config_usuario.update(video_ocioso=caminho, video_ocioso_nome=nome,
+                                   video_origem=origem, video_ajustes=ajustes)
         try:
             salvar(self.config_usuario)
         except OSError:
-            self.config_usuario.update(video_ocioso=anterior[0], video_ocioso_nome=anterior[1])
+            self.config_usuario = anterior
             self.fundo_status = ("Não foi possível salvar o novo fundo. O anterior foi mantido.", "#966022")
             self.fundo_painel.atualizar()
             return
@@ -966,7 +1104,8 @@ class Janela(tk.Tk):
                     if self.conversor_fundo.cancelamento.is_set():
                         tipo = "cancelado"
                     if tipo == "pronto":
-                        self.definir_fundo(dados["caminho"], dados["nome"])
+                        self.definir_fundo(dados["caminho"], dados["nome"],
+                                           dados.get("origem"), dados.get("ajustes"))
                     elif tipo == "cancelado":
                         self.fundo_progresso = 0
                         self.fundo_status = ("Preparação cancelada. O fundo anterior foi mantido.", SECUNDARIO)
@@ -980,10 +1119,16 @@ class Janela(tk.Tk):
     def fechar_paineis(self):
         if self._sincronia_aberta is not None:
             self.alternar_sincronia(self._sincronia_aberta)
+        if self.editor_fundo is not None and self.editor_fundo.visivel:
+            self.editor_fundo.fechar()
+        if self.cor_fundo_painel is not None and self.cor_fundo_painel.visivel:
+            self.cor_fundo_painel.fechar()
         if self.lotus_painel is not None and self.lotus_painel.visivel:
             self.lotus_painel.fechar()
         if self.fundo_painel_aberto:
             self.alternar_painel_fundo()
+        if self.inicio_painel_aberto:
+            self.alternar_painel_inicio()
 
     def valor_brilho(self):
         if not self.config_usuario["tela_ligada"]:
@@ -1185,6 +1330,8 @@ class Janela(tk.Tk):
         self.slider.atualizar(valor, self.cor_modo)
         if self.lotus_painel is not None and self.lotus_painel.visivel:
             self.lotus_painel.atualizar()
+        if self.cor_fundo_painel is not None and self.cor_fundo_painel.visivel:
+            self.cor_fundo_painel.atualizar()
         self.canvas.itemconfigure(self.brilho_dica, text="")
         # As informações iniciais também respeitam o modo salvo na última sessão.
         if hasattr(self, "artista_texto"):
@@ -1273,6 +1420,7 @@ class Janela(tk.Tk):
         else:
             self._sincronia_pendente = False
         self.motor.enviar({"acao": "configurar", "config": self.config_usuario})
+        self.fundo_painel.atualizar()
 
     def mudar_modo(self, modo):
         self.config_usuario["modo"] = modo
@@ -1336,7 +1484,7 @@ class Janela(tk.Tk):
         self.guardar()
 
     def alternar_motor(self):
-        if self.iniciando:
+        if self.encerrando or self.iniciando:
             return
         if self.rodando:
             self.motor.parar()
@@ -1474,6 +1622,8 @@ class Janela(tk.Tk):
                                       ". Clique para ajustar cor e brilho.")
         if self.lotus_painel is not None and self.lotus_painel.visivel:
             self.lotus_painel.atualizar()
+        if self.cor_fundo_painel is not None and self.cor_fundo_painel.visivel:
+            self.cor_fundo_painel.atualizar()
         if dados.get("erro"):
             self.mensagem(dados["erro"], "#966022")
         elif self.config_usuario.get("lotus_ativo") and lotus.get("erro"):
@@ -1552,6 +1702,12 @@ class Janela(tk.Tk):
         if self._sincronia_pendente:
             self.guardar()
         self.encerrando = True
+        if self.editor_fundo is not None:
+            self.editor_fundo.encerrar()
+            self.editor_fundo = None
+        if self.cor_fundo_painel is not None:
+            self.cor_fundo_painel.encerrar()
+            self.cor_fundo_painel = None
         if self.lotus_painel is not None:
             self.lotus_painel.encerrar()
             self.lotus_painel = None
@@ -1590,7 +1746,7 @@ def main():
         return
     try:
         preparar_identidade_processo()
-        Janela().mainloop()
+        Janela(inicio_windows=ARG_INICIO_WINDOWS in sys.argv[1:]).mainloop()
     finally:
         liberar_execucao(reserva)
 
