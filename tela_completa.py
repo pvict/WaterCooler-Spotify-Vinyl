@@ -169,6 +169,23 @@ def txt(d, x, y, texto, f, cor, ancora="mt"):
     )
 
 
+def cor_secundaria_da_capa(img):
+    grupos = {}
+    pixels_hsv = img.convert("HSV").get_flattened_data()
+    for pixel, (matiz, saturacao, valor) in zip(img.get_flattened_data(), pixels_hsv):
+        if saturacao < 64 or valor < 64:
+            continue
+        # Agrupa tons próximos, inclusive vermelhos nos dois extremos do matiz.
+        grupo = ((matiz * 12 + 128) // 256) % 12
+        grupos.setdefault(grupo, []).append(pixel)
+
+    mais_frequente = max(grupos.values(), key=len, default=())
+    quantidade = len(mais_frequente)
+    if quantidade * 100 < img.width * img.height:
+        return (255, 255, 255, 255)
+    return (*(round(sum(canal) / quantidade) for canal in zip(*mais_frequente)), 255)
+
+
 def cor_viva_da_capa(img, fallback):
     pequena = img.resize((64, 64), Image.BILINEAR)
     neutros_escuros = 0
@@ -176,9 +193,8 @@ def cor_viva_da_capa(img, fallback):
         valor = max(pixel)
         if valor <= 88 and valor - min(pixel) <= max(6, valor * 0.18):
             neutros_escuros += 1
-    # Considere a área da capa antes de dar preferência aos detalhes saturados.
     if neutros_escuros * 2 > pequena.width * pequena.height:
-        return (255, 255, 255, 255)
+        return cor_secundaria_da_capa(pequena)
 
     paleta = getattr(Image, "Palette", Image).ADAPTIVE
     pequena = pequena.convert("P", palette=paleta, colors=8)
